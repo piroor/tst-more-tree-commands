@@ -502,20 +502,40 @@ async function flattenInternal(tabs, { targetTabIds, shouldDetachAll, recursivel
   }
 }
 
+async function changeIndentation(tabs, type) {
+  let rootTabIds;
+  if (tabs.length < 2) {
+    rootTabIds = tabs.map(tab => tab.id);
+  }
+  else {
+    // Selected descendants already follow their selected ancestors.
+    const sortedTabs = tabs.slice(0).sort((a, b) => a.index - b.index);
+    const treeItems = await getTreeItems(sortedTabs);
+    rootTabIds = collectRootItems(treeItems).map(tab => tab.id);
+  }
+
+  // Outdenting places a subtree immediately after its old parent's subtree,
+  // so work from bottom to top to keep the order of selected siblings.
+  if (type == 'outdent')
+    rootTabIds.reverse();
+
+  // TST may execute operations on a tabs array concurrently. Complete one
+  // subtree before resolving the next one's previous sibling or parent.
+  for (const id of rootTabIds) {
+    await callTSTAPI({
+      type,
+      tab:            id,
+      followChildren: true
+    });
+  }
+}
+
 async function indent(tabs) {
-  await callTSTAPI({
-    type:           'indent',
-    tab:            tabs[0].id,
-    followChildren: true
-  });
+  await changeIndentation(tabs, 'indent');
 }
 
 async function outdent(tabs) {
-  await callTSTAPI({
-    type:           'outdent',
-    tab:            tabs[0].id,
-    followChildren: true
-  });
+  await changeIndentation(tabs, 'outdent');
 }
 
 async function toggle(tabs) {
